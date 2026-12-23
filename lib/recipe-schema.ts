@@ -92,7 +92,7 @@ export const recipeSchema = z
       const parsed = parseIngredient(ingredient);
       if (!parsed || parsed.amounts.some((amount) => amount > 1_000_000)) {
         context.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: "custom",
           path: ["ingredients", index],
           message:
             "Use a positive, finite quantity up to 1,000,000 (for example: 1/2 cup milk)",
@@ -112,7 +112,7 @@ export const catalogSchema = z
     catalog.recipes.forEach((recipe, index) => {
       if (ids.has(recipe.id))
         context.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: "custom",
           path: ["recipes", index, "id"],
           message: `Duplicate recipe ID: ${recipe.id}`,
         });
