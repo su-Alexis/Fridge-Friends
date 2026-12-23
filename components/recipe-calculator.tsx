@@ -166,8 +166,10 @@ export function RecipeCalculator({
         <section>
           <h3>Instructions</h3>
           <ol>
+            {/* Steps can repeat within a recipe, so the text alone is not a
+                unique key. The list never reorders, so the position is stable. */}
             {selectedDetails.instructions.map((step, index) => (
-              <li key={step}>
+              <li key={index}>
                 <span>{index + 1}</span>
                 <p>{step}</p>
               </li>

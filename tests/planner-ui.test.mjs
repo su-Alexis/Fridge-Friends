@@ -583,3 +583,41 @@ test("the finder has its own goal options, shared with the picker", async () => 
   );
   await unmount();
 });
+
+test("switching recipes shows only the selected recipe's steps, even when steps repeat", async () => {
+  window.localStorage.clear();
+  const { RecipeCalculator } = await vite.ssrLoadModule(
+    "/components/recipe-calculator.tsx",
+  );
+  // Recipes that repeat a step text: those used to collide on React keys and
+  // leave steps from earlier recipes behind. Derived from the catalog so
+  // editing it does not break the test.
+  const repeats = catalog.filter(
+    (r) => new Set(r.instructions).size !== r.instructions.length,
+  );
+  assert.ok(repeats.length >= 2, "catalog has no recipes with repeated steps");
+  const plain = catalog.find(
+    (r) => new Set(r.instructions).size === r.instructions.length,
+  );
+  const order = [repeats[0], repeats[1], plain, repeats[0], repeats[1]];
+  root = createRoot(document.getElementById("app"));
+  for (const recipe of order) {
+    await act(() => root.render(createElement(RecipeCalculator, { recipe })));
+    const steps = [
+      ...document.querySelectorAll(".recipe-details ol > li"),
+    ].map((li) => ({
+      number: li.querySelector("span").textContent,
+      text: li.querySelector("p").textContent,
+    }));
+    assert.deepEqual(
+      steps.map((s) => s.text),
+      recipe.instructions,
+      `wrong steps shown for ${recipe.id}`,
+    );
+    assert.deepEqual(
+      steps.map((s) => s.number),
+      recipe.instructions.map((_, i) => String(i + 1)),
+    );
+  }
+  await unmount();
+});
