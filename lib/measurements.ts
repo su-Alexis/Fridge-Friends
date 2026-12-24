@@ -131,6 +131,9 @@ export function defaultUnit(
 ): string {
   if (dimension === "count" || system === "original")
     return displayUnit(originalUnit);
+  // Spoons and cups are already US units; 1/4 tsp is no use as 0.04 fl oz.
+  if (system === "us" && /^(?:tsp|tbsp|cups?)$/.test(originalUnit))
+    return displayUnit(originalUnit);
   return dimension === "weight"
     ? system === "metric"
       ? "g"

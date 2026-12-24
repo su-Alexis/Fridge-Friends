@@ -4,9 +4,9 @@ import { ShoppingCart, Trash2 } from "lucide-react";
 import { usePlanner } from "@/hooks/use-planner";
 import {
   buildGroceryList,
-  defaultUnit,
   formatGrocery,
   grocerySignature,
+  groceryUnit,
   unitOptions,
 } from "@/lib/ingredients";
 import { QuantityInput } from "@/components/quantity-input";
@@ -141,8 +141,7 @@ export function GroceryList({
         <div className="grocery-list">
           {groceryItems.map((entry) => {
             const target =
-              groceryUnits[entry.key] ??
-              defaultUnit(entry.dimension, entry.originalUnit, unitSystem);
+              groceryUnits[entry.key] ?? groceryUnit(entry, unitSystem);
             const options = unitOptions(entry.dimension);
             return (
               <div

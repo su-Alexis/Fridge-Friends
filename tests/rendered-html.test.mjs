@@ -3,6 +3,7 @@ import { readFile, readdir, access } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { join, relative, sep } from "node:path";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
 import { JSDOM } from "jsdom";
 
 const output = new URL("../dist/", import.meta.url);
@@ -126,4 +127,57 @@ test("service worker precaches only real local files and no other origin", async
     )
     .filter((name) => name !== "./.nojekyll" && name !== "./sw.js");
   assert.deepEqual([...precache].sort(), shipped.sort());
+});
+
+test("only the app's own page replaces the offline copy, and only its own caches are cleared", async () => {
+  const base = "https://example.github.io/app/";
+  const source = await readFile(new URL("sw.js", output), "utf8");
+  const [, current] = source.match(/const CACHE_NAME = "([^"]+)"/);
+  const handlers = {};
+  const puts = [];
+  const names = new Set([current, "fridge-friends-old", "another-app"]);
+  let response;
+  runInNewContext(source, {
+    URL,
+    Response,
+    fetch: async () => response,
+    caches: {
+      open: async () => ({ put: async (key) => puts.push(key) }),
+      keys: async () => [...names],
+      delete: async (name) => names.delete(name),
+      match: async () => undefined,
+    },
+    self: {
+      location: new URL("sw.js", base),
+      clients: { claim: async () => {} },
+      addEventListener: (type, handler) => (handlers[type] = handler),
+    },
+  });
+  const visit = async (path, status, type) => {
+    response = new Response("body", {
+      status,
+      headers: { "content-type": type },
+    });
+    puts.length = 0;
+    let answer;
+    handlers.fetch({
+      request: { method: "GET", mode: "navigate", url: base + path },
+      respondWith: (promise) => (answer = promise),
+    });
+    assert.equal(await answer, response, "the page itself was not returned");
+    await new Promise((resolve) => setImmediate(resolve));
+    return [...puts];
+  };
+  const page = "text/html; charset=utf-8";
+  for (const path of ["", "index.html", "?source=pwa"])
+    assert.deepEqual(await visit(path, 200, page), [`${base}index.html`], path);
+  assert.deepEqual(await visit("missing", 404, page), []);
+  assert.deepEqual(await visit("", 503, page), []);
+  assert.deepEqual(await visit("icons/icon-512.png", 200, "image/png"), []);
+  assert.deepEqual(await visit("other.html", 200, page), []);
+
+  let done;
+  handlers.activate({ waitUntil: (promise) => (done = promise) });
+  await done;
+  assert.deepEqual([...names], [current, "another-app"]);
 });

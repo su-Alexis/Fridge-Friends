@@ -68,11 +68,11 @@ Neither operation touches the network. `connect-src 'none'` is unchanged, and fi
 
 ### Service worker
 
-`dist/sw.js` is generated at build time by `scripts/build-sw.mjs` from `scripts/sw-template.js`, which injects the exact shipped file list and a cache name derived from a SHA-256 of those bytes. Every deployment therefore installs a fresh cache, and the `activate` handler deletes all others, so stale assets cannot accumulate or be served.
+`dist/sw.js` is generated at build time by `scripts/build-sw.mjs` from `scripts/sw-template.js`, which injects the exact shipped file list and a cache name derived from a SHA-256 of those bytes. Every deployment therefore installs a fresh cache, and the `activate` handler deletes this app's older ones (other apps' caches on the host are left alone), so stale assets cannot accumulate or be served.
 
 - **Scope is this app's own directory.** Registered as `new URL("sw.js", document.baseURI)`, so on a project site the scope is `/repository/` and the worker cannot observe or intercept requests for anything else on the shared `USERNAME.github.io` host.
 - **It never contacts another origin.** Requests whose origin differs from the worker's are passed through untouched; only same-origin `GET` requests are cached.
-- **Navigations are network-first** so a new deployment is picked up as soon as the device is online, falling back to the cached document when offline. Hashed build assets are cache-first, which is always correct because the hash identifies the exact bytes.
+- **Navigations are network-first** so a new deployment is picked up as soon as the device is online, falling back to the cached document when offline. Only a successful HTML response for the app's own address replaces that document, so an error page or an image opened in a tab cannot. Hashed build assets are cache-first, which is always correct because the hash identifies the exact bytes.
 - **One CSP directive was relaxed:** `worker-src 'none'` became `worker-src 'self'`, the minimum needed to register a same-origin worker. Every other directive is unchanged, and a test asserts the rest of the policy still holds.
 
 The worker is registered only in production builds and never inside a frame, so the development server and any framed context are unaffected.

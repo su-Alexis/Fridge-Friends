@@ -16,6 +16,7 @@ const {
   formatGrocery,
   targetOptions,
   grocerySignature,
+  groceryUnit,
 } = await vite.ssrLoadModule("/lib/ingredients.ts");
 const { initialState, validateState, parseSavedState } =
   await vite.ssrLoadModule("/lib/planner-state.ts");
@@ -276,4 +277,60 @@ test("filtering by one ingredient keeps only recipes that use it", () => {
     using.every((r) => r.perishables.some((p) => /chicken/i.test(p))),
     "a recipe without chicken slipped in",
   );
+});
+
+const mini = (id, ...ingredients) => ({
+  id,
+  name: id,
+  type: "Dinner",
+  goal: "Either",
+  style: "Test",
+  perishables: [],
+  pantry: [],
+  source: "Test",
+  page: null,
+  ingredients,
+  instructions: ["Cook."],
+});
+
+test("a line without a quantity never hides a measured one, in either order", () => {
+  const catalog = [mini("plain", "Eggs"), mini("counted", "2 eggs")];
+  for (const plan of [
+    { plain: 1, counted: 3 },
+    { counted: 3, plain: 1 },
+  ]) {
+    const list = buildGroceryList(plan, catalog);
+    assert.equal(list.length, 1);
+    assert.equal(formatGrocery(list[0], ""), "6");
+  }
+  const [unmeasured] = buildGroceryList({ plain: 1 }, catalog);
+  assert.equal(formatGrocery(unmeasured, ""), "As needed");
+});
+
+test("US units keep spoons and cups, and convert only metric volumes", () => {
+  const us = (item, batches = 1) => calculateIngredient(item, batches, "us");
+  assert.equal(us("1/4 tsp salt"), "1/4 tsp salt");
+  assert.equal(us("1/4 tsp salt", 2), "1/2 tsp salt");
+  assert.equal(us("1 tbsp honey"), "1 tbsp honey");
+  assert.equal(us("1 1/2 cups rice"), "1 1/2 cup rice");
+  assert.equal(us("8 fl oz coffee"), "8 fl oz coffee");
+  assert.equal(us("1 L milk"), "33.814 fl oz milk");
+  assert.equal(calculateIngredient("1 tsp salt", 1, "metric"), "4.929 mL salt");
+});
+
+test("US grocery totals pick a unit by size, whichever recipe came first", () => {
+  const catalog = [
+    mini("pinch", "1/4 tsp milk"),
+    mini("spoons", "3 tsp milk"),
+    mini("cups", "4 cups milk"),
+  ];
+  const total = (plan) => {
+    const [entry] = buildGroceryList(plan, catalog);
+    return formatGrocery(entry, groceryUnit(entry, "us"));
+  };
+  assert.equal(total({ pinch: 1 }), "1/4 tsp");
+  assert.equal(total({ spoons: 1 }), "1 tbsp");
+  assert.equal(total({ cups: 1 }), "32 fl oz");
+  assert.equal(total({ pinch: 1, cups: 1 }), total({ cups: 1, pinch: 1 }));
+  assert.match(total({ pinch: 1, cups: 1 }), /fl oz$/);
 });

@@ -73,7 +73,9 @@ function RecipeForm({
       fat: read("fat"),
       basis: null,
     };
-    return Object.values(macros).some((value) => value !== null) ? macros : null;
+    return Object.values(macros).some((value) => value !== null)
+      ? macros
+      : null;
   };
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -170,11 +172,10 @@ function RecipeForm({
         </label>
       </div>
       <label htmlFor={`${prefix}-perishables`}>
-        Refrigerated ingredients
+        Refrigerated ingredients (optional)
         <textarea
           id={`${prefix}-perishables`}
           name="perishables"
-          required
           rows={3}
           maxLength={5000}
           defaultValue={recipe?.perishables.join("\n")}
@@ -230,12 +231,13 @@ function RecipeForm({
         <div className="macro-inputs">
           {(
             [
-              ["calories", "Calories"],
-              ["protein", "Protein (g)"],
-              ["carbs", "Carbs (g)"],
-              ["fat", "Fat (g)"],
+              // Limits match recipeSchema, which stores whole calories.
+              ["calories", "Calories", 1, 100000],
+              ["protein", "Protein (g)", 0.1, 10000],
+              ["carbs", "Carbs (g)", 0.1, 10000],
+              ["fat", "Fat (g)", 0.1, 10000],
             ] as const
-          ).map(([field, label]) => (
+          ).map(([field, label, step, max]) => (
             <label key={field} htmlFor={`${prefix}-${field}`}>
               {label}
               <input
@@ -243,8 +245,9 @@ function RecipeForm({
                 name={field}
                 type="number"
                 min={0}
-                step="0.1"
-                inputMode="decimal"
+                max={max}
+                step={step}
+                inputMode={step === 1 ? "numeric" : "decimal"}
                 defaultValue={recipe?.macros?.[field] ?? ""}
               />
             </label>

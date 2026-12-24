@@ -1,9 +1,11 @@
 import { recipes, type Recipe } from "./recipes";
 import {
+  defaultUnit,
   parseIngredient,
   factor,
   formatNumber,
   type GroceryEntry,
+  type UnitSystem,
 } from "./measurements";
 export * from "./measurements";
 
@@ -48,7 +50,10 @@ export function buildGroceryList(
           (existing.amounts[1] ?? existing.amounts[0]) +
           (amounts[1] ?? amounts[0]);
         existing.amounts = Math.abs(low - high) < 1e-8 ? [low] : [low, high];
-      } else if (!existing)
+      } else if (existing) {
+        // A line without a quantity ("Eggs") must not hide a measured one.
+        if (amounts.length) existing.amounts = amounts;
+      } else
         entries.set(key, {
           key,
           item,
@@ -72,6 +77,18 @@ export function formatGrocery(entry: GroceryEntry, target: string): string {
       ? `${target}s`
       : target;
   return `${amounts.map((n) => formatNumber(n, ["g", "kg", "ml", "l"].includes(target.toLowerCase()))).join("–")} ${unit}`.trim();
+}
+
+// A total can come from several recipes, so in US units its size picks the
+// unit rather than whichever recipe was added first.
+export function groceryUnit(entry: GroceryEntry, system: UnitSystem): string {
+  const total = entry.amounts.at(-1);
+  if (system !== "us" || entry.dimension !== "volume" || total === undefined)
+    return defaultUnit(entry.dimension, entry.originalUnit, system);
+  // The tolerance keeps 3 tsp, added up in floating point, at 1 tbsp.
+  const atLeast = (count: number, unit: string) =>
+    total >= count * factor("volume", unit) - 1e-6;
+  return atLeast(2, "fl oz") ? "fl oz" : atLeast(1, "tbsp") ? "tbsp" : "tsp";
 }
 
 export const grocerySignature = (entry: GroceryEntry): string =>
