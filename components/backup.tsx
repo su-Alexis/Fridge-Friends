@@ -7,6 +7,7 @@ import { MAX_SAVED_LENGTH, type PlannerState } from "@/lib/planner-state";
 import {
   backupFilename,
   describeBackup,
+  downloadText,
   parseBackup,
   serializeBackup,
 } from "@/lib/backup";
@@ -40,18 +41,7 @@ export function BackupDialog({
   function exportBackup() {
     setError("");
     try {
-      const blob = new Blob([serializeBackup(state)], {
-        type: "application/json",
-      });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = backupFilename();
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      // Release the object URL once the download has had time to start.
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      downloadText(serializeBackup(state), backupFilename());
       onStatus(`Backup downloaded: ${describeBackup(state)}.`);
     } catch {
       setError("This browser could not start the download.");

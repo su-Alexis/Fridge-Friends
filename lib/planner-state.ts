@@ -10,7 +10,10 @@ import {
 } from "./ingredients";
 
 export const STORAGE_KEY = "fridge-friends:planner:v1";
+// Holds the untouched text of saved data that could not be fully read.
+export const ORIGINAL_KEY = "fridge-friends:planner:original";
 export const MAX_SAVED_LENGTH = 1_000_000;
+const MAX_CUSTOM_RECIPES = 100;
 export type PlannerState = {
   version: 1;
   selectedId: string;
@@ -43,27 +46,66 @@ const quantity = (value: unknown): value is number =>
   Number.isInteger(value * 2);
 
 // Storage is untrusted and versioned. Whitelist known IDs/units and cap work.
+// Everything written, and every imported backup, must pass this in full.
 export function validateState(value: unknown): PlannerState {
   if (!object(value) || value.version !== 1)
     throw new Error("Unsupported saved list");
+  const customRecipes = z
+    .array(recipeSchema)
+    .max(MAX_CUSTOM_RECIPES)
+    .parse(value.customRecipes ?? []);
+  const ids = new Set(recipes.map((recipe) => recipe.id));
+  for (const recipe of customRecipes) {
+    if (!isNewCustomId(recipe.id, ids))
+      throw new Error("Invalid custom recipe ID");
+    ids.add(recipe.id);
+  }
+  return buildState(value, customRecipes);
+}
+
+// Reading back what this browser saved is more forgiving: one recipe that no
+// longer validates must not take the others with it. `complete` is false when
+// anything was left out, so the caller can keep the original text.
+export function recoverSavedState(raw: string): {
+  state: PlannerState;
+  complete: boolean;
+} {
+  const value = parseSaved(raw);
+  if (!object(value) || value.version !== 1)
+    throw new Error("Unsupported saved list");
+  const saved = value.customRecipes ?? [];
+  if (!Array.isArray(saved)) throw new Error("Unsupported saved recipes");
+  const customRecipes: Recipe[] = [];
+  const ids = new Set(recipes.map((recipe) => recipe.id));
+  for (const candidate of saved.slice(0, MAX_CUSTOM_RECIPES)) {
+    const parsed = recipeSchema.safeParse(candidate);
+    if (!parsed.success || !isNewCustomId(parsed.data.id, ids)) continue;
+    ids.add(parsed.data.id);
+    customRecipes.push(parsed.data);
+  }
+  return {
+    state: buildState(value, customRecipes),
+    complete: customRecipes.length === saved.length,
+  };
+}
+
+const isNewCustomId = (id: string, taken: Set<string>) =>
+  id.startsWith("custom-") && !taken.has(id);
+
+function buildState(
+  value: Record<string, unknown>,
+  customRecipes: Recipe[],
+): PlannerState {
   const state: PlannerState = {
     ...initialState,
     mealPlan: {},
     ingredientUnits: {},
     groceryUnits: {},
     checked: {},
+    customRecipes,
   };
-  state.customRecipes = z
-    .array(recipeSchema)
-    .max(100)
-    .parse(value.customRecipes ?? []);
-  const ids = new Set(recipes.map((recipe) => recipe.id));
-  for (const recipe of state.customRecipes) {
-    if (!recipe.id.startsWith("custom-") || ids.has(recipe.id))
-      throw new Error("Invalid custom recipe ID");
-    ids.add(recipe.id);
-  }
-  const catalog = [...recipes, ...state.customRecipes];
+  const catalog = [...recipes, ...customRecipes];
+  const ids = new Set(catalog.map((recipe) => recipe.id));
   if (ids.has(value.selectedId as string))
     state.selectedId = value.selectedId as string;
   if (quantity(value.servings)) state.servings = value.servings;
@@ -99,7 +141,11 @@ export function validateState(value: unknown): PlannerState {
   return state;
 }
 
-export function parseSavedState(raw: string): PlannerState {
+function parseSaved(raw: string): unknown {
   if (raw.length > MAX_SAVED_LENGTH) throw new Error("Saved list is too large");
-  return validateState(JSON.parse(raw));
+  return JSON.parse(raw);
+}
+
+export function parseSavedState(raw: string): PlannerState {
+  return validateState(parseSaved(raw));
 }

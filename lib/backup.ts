@@ -23,3 +23,18 @@ export function describeBackup(state: PlannerState): string {
   const planned = Object.keys(state.mealPlan).length;
   return `${saved} personal ${saved === 1 ? "recipe" : "recipes"} and ${planned} planned ${planned === 1 ? "recipe" : "recipes"}`;
 }
+
+// Starts a download of text the user already has on this device.
+export function downloadText(text: string, filename: string) {
+  const url = URL.createObjectURL(
+    new Blob([text], { type: "application/json" }),
+  );
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  // Release the object URL once the download has had time to start.
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
