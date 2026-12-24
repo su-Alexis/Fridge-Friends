@@ -48,6 +48,7 @@ npm run preview
 | `app/assets/recipe-spread.*`                   | Shipped WebP plus the original PNG holding its Content Credentials |
 | `lib/measurements.ts`, `lib/ingredients.ts`    | Parsing, conversion and aggregation                              |
 | `lib/matching.ts`                              | Recipe matching                                                  |
+| `components/saved-data-notice.tsx`             | Download or delete saved data that could not be read             |
 | `lib/planner-state.ts`, `hooks/use-planner.ts` | Validated browser storage and recoverable errors                 |
 
 Only the four UI primitives used by the app are retained. Next.js, Vinext, React Server Components, Cloudflare/Sites integrations, database/auth examples, and unused starter assets/components have been removed.
@@ -57,6 +58,8 @@ Only the four UI primitives used by the app are retained. Next.js, Vinext, React
 **Add recipe** saves on the current browser/device. It does not update GitHub or share the recipe with other visitors. Browser storage can be cleared or evicted.
 
 **Backup** (top right) exports your personal recipes and grocery list to a JSON file, and restores one. Saved data belongs to one web address: moving between localhost, `USERNAME.github.io`, a custom domain, and a native wrapper gives each its own separate storage, and nothing migrates automatically. **Export a backup before any such move, then restore it on the new address.** Restoring replaces everything currently saved in that browser and asks for confirmation first.
+
+If part of the saved data cannot be read, everything that can be read still loads. The original text is kept under a second storage key and a notice offers to download or delete it, so nothing is overwritten without a copy.
 
 The app works offline after its first successful load. A service worker caches the site's own files; new deployments are picked up on the next online visit.
 
