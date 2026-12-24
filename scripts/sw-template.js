@@ -7,6 +7,19 @@
 const CACHE_NAME = "__CACHE_NAME__";
 const PRECACHE = "__PRECACHE__";
 const INDEX_URL = new URL("index.html", self.location.href).href;
+const APP_URLS = [INDEX_URL, new URL("./", self.location.href).href];
+
+// Only a good copy of the app itself may replace the offline page. Error pages
+// and files opened in their own tab are navigations too.
+const isAppPage = (request, response) => {
+  const { origin, pathname } = new URL(request.url);
+  return (
+    response.ok &&
+    !response.redirected &&
+    APP_URLS.includes(origin + pathname) &&
+    /^text\/html\b/i.test(response.headers.get("content-type") ?? "")
+  );
+};
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -24,7 +37,10 @@ self.addEventListener("activate", (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key !== CACHE_NAME)
+            // Other apps on this host share cache storage with this one.
+            .filter(
+              (key) => key.startsWith("fridge-friends-") && key !== CACHE_NAME,
+            )
             .map((key) => caches.delete(key)),
         ),
       )
@@ -42,14 +58,14 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(INDEX_URL, copy));
+          if (isAppPage(request, response)) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(INDEX_URL, copy));
+          }
           return response;
         })
         .catch(() =>
-          caches
-            .match(INDEX_URL)
-            .then((cached) => cached || Response.error()),
+          caches.match(INDEX_URL).then((cached) => cached || Response.error()),
         ),
     );
     return;

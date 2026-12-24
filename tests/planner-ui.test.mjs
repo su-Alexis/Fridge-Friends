@@ -621,3 +621,36 @@ test("switching recipes shows only the selected recipe's steps, even when steps 
   }
   await unmount();
 });
+
+test("the recipe form accepts exactly what can be saved", async () => {
+  window.localStorage.clear();
+  await mount();
+  await click(button("Add recipe"));
+  const field = (name) => document.querySelector(`[name="${name}"]`);
+  const form = document.querySelector(".recipe-form");
+  await edit(field("name"), "Plain rice");
+  await edit(field("style"), "Bowl");
+  await edit(field("ingredients"), "1 cup rice");
+  await edit(field("instructions"), "Cook.");
+  // Nothing refrigerated is a valid recipe; the catalog has some too.
+  assert.ok(form.checkValidity(), "the form insisted on an optional field");
+
+  for (const [name, value, valid] of [
+    ["calories", "250.5", false],
+    ["calories", "100001", false],
+    ["calories", "250", true],
+    ["protein", "10001", false],
+    ["protein", "12.5", true],
+  ]) {
+    await edit(field(name), value);
+    assert.equal(field(name).checkValidity(), valid, `${name} ${value}`);
+  }
+  await click(button("Save recipe"));
+  const [saved] = JSON.parse(
+    window.localStorage.getItem(STORAGE_KEY),
+  ).customRecipes;
+  assert.deepEqual(saved.perishables, []);
+  assert.equal(saved.macros.calories, 250);
+  assert.equal(saved.macros.protein, 12.5);
+  await unmount();
+});
