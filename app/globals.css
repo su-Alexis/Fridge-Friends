@@ -1021,6 +1021,13 @@ button:disabled {
   background: #fff0ca;
   color: #563b00;
 }
+.storage-notice p {
+  margin: 0;
+}
+.storage-notice .form-actions {
+  justify-content: start;
+  margin-top: 12px;
+}
 .confirm-dialog {
   background: var(--paper);
   color: var(--ink);

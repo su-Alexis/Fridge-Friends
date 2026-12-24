@@ -72,7 +72,7 @@ const vite = await createServer({
   server: { middlewareMode: true, watch: null, hmr: false, ws: false },
 });
 const { default: Home } = await vite.ssrLoadModule("/app/page.tsx");
-const { STORAGE_KEY } = await vite.ssrLoadModule("/lib/planner-state.ts");
+const { ORIGINAL_KEY, STORAGE_KEY } = await vite.ssrLoadModule("/lib/planner-state.ts");
 const { recipes: catalog } = await vite.ssrLoadModule("/lib/recipes.ts");
 // The picker opens on the first catalog recipe; derive it rather than pinning
 // a specific ID, so editing the catalog does not break this test.
@@ -185,6 +185,124 @@ test("corrupt storage does not crash initial render", async () => {
   );
   assert.ok(document.querySelector("#recipe-picker"));
   await unmount();
+});
+
+const personal = (id, name, extra = {}) => ({
+  id,
+  name,
+  type: "Dinner",
+  goal: "Either",
+  style: "Bowl",
+  perishables: [],
+  pantry: [],
+  source: "My recipes",
+  page: null,
+  ingredients: ["1 cup rice"],
+  instructions: ["Cook."],
+  ...extra,
+});
+const damaged = JSON.stringify({
+  version: 1,
+  selectedId: firstId,
+  mealPlan: { "custom-good": 2 },
+  customRecipes: [
+    personal("custom-good", "Good bowl"),
+    personal("custom-bad", "Bad bowl", { instructions: ["Heat <b>well</b>"] }),
+  ],
+});
+const stored = () => JSON.parse(window.localStorage.getItem(STORAGE_KEY));
+
+test("one unreadable recipe keeps the others and its original text", async () => {
+  window.localStorage.clear();
+  window.localStorage.setItem(STORAGE_KEY, damaged);
+  await mount();
+  assert.match(
+    document.querySelector('[role="alert"]').textContent,
+    /could not be loaded/,
+  );
+  assert.equal(document.querySelectorAll(".planned-card").length, 1);
+  assert.equal(window.localStorage.getItem(STORAGE_KEY), damaged);
+
+  await click(button("Add to grocery list"));
+  assert.deepEqual(
+    stored().customRecipes.map((recipe) => recipe.id),
+    ["custom-good"],
+  );
+  assert.equal(stored().mealPlan["custom-good"], 2);
+  assert.equal(window.localStorage.getItem(ORIGINAL_KEY), damaged);
+
+  // The notice survives a reload, and the download is the untouched original.
+  await unmount();
+  await mount();
+  let exported = null;
+  const realCreate = globalThis.URL.createObjectURL;
+  globalThis.URL.createObjectURL = (blob) => {
+    exported = blob;
+    return "blob:captured";
+  };
+  globalThis.URL.revokeObjectURL = () => {};
+  await click(button("Download original data"));
+  globalThis.URL.createObjectURL = realCreate;
+  assert.equal(await exported.text(), damaged);
+
+  await click(button("Delete original data"));
+  assert.equal(window.localStorage.getItem(ORIGINAL_KEY), damaged);
+  await click(button("Delete it"));
+  assert.equal(window.localStorage.getItem(ORIGINAL_KEY), null);
+  assert.equal(document.querySelector(".storage-notice"), null);
+  assert.equal(stored().customRecipes.length, 1);
+  await unmount();
+});
+
+test("wholly unreadable data is copied before the first change replaces it", async () => {
+  for (const raw of ["{", '{"version":99}', damaged.slice(0, -20)]) {
+    window.localStorage.clear();
+    // Start from an empty list, as a new page load would.
+    await mount();
+    await unmount();
+    window.localStorage.setItem(STORAGE_KEY, raw);
+    await mount();
+    await click(button("Add to grocery list"));
+    assert.equal(window.localStorage.getItem(ORIGINAL_KEY), raw);
+    assert.equal(Object.keys(stored().mealPlan).length, 1);
+    assert.ok(document.querySelector(".storage-notice"));
+    await unmount();
+  }
+});
+
+test("saved data is never overwritten when its original cannot be kept", async () => {
+  // No room for the copy.
+  window.localStorage.clear();
+  window.localStorage.setItem(STORAGE_KEY, damaged);
+  await mount();
+  const realSet = dom.window.Storage.prototype.setItem;
+  dom.window.Storage.prototype.setItem = function (key, value) {
+    if (key === ORIGINAL_KEY) throw new Error("Quota exceeded");
+    return realSet.call(this, key, value);
+  };
+  try {
+    await click(button("Add to grocery list"));
+    assert.equal(document.querySelectorAll(".planned-card").length, 2);
+    assert.equal(window.localStorage.getItem(STORAGE_KEY), damaged);
+  } finally {
+    dom.window.Storage.prototype.setItem = realSet;
+    await unmount();
+  }
+
+  // An earlier, different copy is still waiting for the user.
+  window.localStorage.setItem(ORIGINAL_KEY, "earlier");
+  await mount();
+  await click(button("Add to grocery list"));
+  assert.equal(window.localStorage.getItem(STORAGE_KEY), damaged);
+  assert.equal(window.localStorage.getItem(ORIGINAL_KEY), "earlier");
+  // Deleting the earlier copy makes room for the newer one and saves.
+  await click(button("Delete original data"));
+  await click(button("Delete it"));
+  assert.equal(window.localStorage.getItem(ORIGINAL_KEY), damaged);
+  assert.equal(Object.keys(stored().mealPlan).length, 2);
+  assert.ok(document.querySelector(".storage-notice"));
+  await unmount();
+  window.localStorage.clear();
 });
 
 test("quantity edits allow clearing while typing and cancel with Escape", async () => {

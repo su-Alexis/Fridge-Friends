@@ -4,6 +4,7 @@ import recipeImage from "./assets/recipe-spread.webp";
 import { useMemo, useState } from "react";
 import { RecipeEditor, DeleteRecipe } from "@/components/recipe-editor";
 import { BackupDialog } from "@/components/backup";
+import { SavedDataNotice } from "@/components/saved-data-notice";
 import { Toast, type Notice } from "@/components/toast";
 import {
   ALL_GOALS,
@@ -156,6 +157,7 @@ export default function Home() {
           {error}
         </p>
       )}
+      <SavedDataNotice />
       <Toast notice={notice} onDismiss={() => setNotice(null)} />
       <section className="workspace">
         <div className="intro">
